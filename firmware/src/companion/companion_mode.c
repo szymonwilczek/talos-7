@@ -167,7 +167,6 @@ static void update_companion_leds(uint32_t now_ms)
 
 	switch (expr) {
 	case COMP_EXPR_AGENT_DONE:
-	case COMP_EXPR_GIT_COMMIT:
 	case COMP_EXPR_VESKTOP_ON_AIR:
 	case COMP_EXPR_POMO_BREAK:
 	case COMP_EXPR_COFFEE:

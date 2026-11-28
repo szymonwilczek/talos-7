@@ -55,9 +55,9 @@ void test_priority_transient_event_overrides_and_restores_context(void)
 	TEST_ASSERT_EQUAL(COMP_EXPR_CODING_EMACS,
 			  companion_state_resolve_expr(&st));
 
-	companion_state_trigger_event(&st, COMP_EVT_GIT_COMMIT, 4000,
-				      "committed", 2200);
-	TEST_ASSERT_EQUAL(COMP_EXPR_GIT_COMMIT,
+	companion_state_trigger_event(&st, COMP_EVT_PING, 4000,
+				      "pinged", 2200);
+	TEST_ASSERT_EQUAL(COMP_EXPR_PING,
 			  companion_state_resolve_expr(&st));
 
 	companion_state_tick(&st, 6200);

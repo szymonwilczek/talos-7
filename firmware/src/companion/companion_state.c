@@ -35,7 +35,6 @@ static uint32_t default_event_duration_ms(companion_event_id_t evt)
 	case COMP_EVT_PING:
 		return 3000;
 	case COMP_EVT_AGENT_DONE:
-	case COMP_EVT_GIT_COMMIT:
 		return 4000;
 	case COMP_EVT_AGENT_ERR:
 	case COMP_EVT_NEEDS_INPUT:
@@ -425,10 +424,6 @@ void companion_state_trigger_event(companion_state_t *state,
 		state->led_alert_mask = 0x7F;
 		state->led_alert_until_ms = now_ms + 1200UL;
 		break;
-	case COMP_EVT_GIT_COMMIT:
-		state->led_alert_mask = 0x7F;
-		state->led_alert_until_ms = now_ms + 900UL;
-		break;
 	case COMP_EVT_PING:
 		state->led_alert_mask = (1U << 5); // LED #6
 		state->led_alert_until_ms = now_ms + 800UL;
@@ -658,8 +653,6 @@ companion_expr_t companion_state_resolve_expr(const companion_state_t *state)
 		return COMP_EXPR_AGENT_ERR;
 	case COMP_EVT_NEEDS_INPUT:
 		return COMP_EXPR_NEEDS_INPUT;
-	case COMP_EVT_GIT_COMMIT:
-		return COMP_EXPR_GIT_COMMIT;
 	case COMP_EVT_PING:
 		return COMP_EXPR_PING;
 	case COMP_EVT_NONE:

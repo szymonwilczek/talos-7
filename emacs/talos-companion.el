@@ -5,7 +5,7 @@
 
 ;;; Commentary:
 ;; Pushes active Emacs buffer/major-mode changes, throttled typing pulses,
-;; and Magit commit notifications to the local talos-bridge Unix domain socket.
+;; to the local talos-bridge Unix domain socket.
 ;; Deliberately omits `after-save-hook' (for frequent Evil `:w' saves) and
 ;; `compilation-finish-functions' (builds run via agents/CI).
 
@@ -146,13 +146,6 @@ or `/tmp/talos-bridge-$UID.sock'."
         (when (funcall talos-companion-send-function "typing")
           (setq talos-companion--last-typing-time now))))))
 
-(defun talos-companion--on-magit-commit ()
-  "Notify bridge when a Git commit finishes cleanly in Magit."
-  (when talos-companion-mode
-    (let* ((root (directory-file-name (expand-file-name default-directory)))
-           (repo (file-name-nondirectory root)))
-      (talos-companion-send-event "git-commit" repo))))
-
 ;;;###autoload
 (define-minor-mode talos-companion-mode
   "Toggle lightweight Talos 7 Companion Mode host context reporting."
@@ -165,12 +158,10 @@ or `/tmp/talos-bridge-$UID.sock'."
         (add-hook 'post-self-insert-hook #'talos-companion--on-self-insert)
         (add-hook 'window-selection-change-functions #'talos-companion--push-buffer)
         (add-hook 'window-buffer-change-functions #'talos-companion--push-buffer)
-        (add-hook 'magit-post-commit-hook #'talos-companion--on-magit-commit)
         (talos-companion--push-buffer))
     (remove-hook 'post-self-insert-hook #'talos-companion--on-self-insert)
     (remove-hook 'window-selection-change-functions #'talos-companion--push-buffer)
     (remove-hook 'window-buffer-change-functions #'talos-companion--push-buffer)
-    (remove-hook 'magit-post-commit-hook #'talos-companion--on-magit-commit)
     (setq talos-companion--last-buffer-line nil)
     (talos-companion--disconnect)))
 

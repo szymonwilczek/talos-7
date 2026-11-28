@@ -42,7 +42,6 @@ static uint8_t contrast_for_expr(companion_expr_t expr)
 	case COMP_EXPR_AGENT_DONE:
 	case COMP_EXPR_AGENT_ERR:
 	case COMP_EXPR_NEEDS_INPUT:
-	case COMP_EXPR_GIT_COMMIT:
 	case COMP_EXPR_PING:
 	case COMP_EXPR_LOAD_WARM:
 	case COMP_EXPR_LOAD_HOT:
@@ -99,7 +98,6 @@ static companion_icon_id_t hud_icon_for_state(const companion_state_t *state,
 	case COMP_EXPR_AGENT_THINKING:
 		return COMP_ICON_AI;
 	case COMP_EXPR_AGENT_DONE:
-	case COMP_EXPR_GIT_COMMIT:
 	case COMP_EXPR_CI_GREEN:
 		return COMP_ICON_CHECK;
 	case COMP_EXPR_AGENT_ERR:
@@ -183,9 +181,6 @@ static void hud_title_for_state(const companion_state_t *state,
 		return;
 	case COMP_EXPR_NEEDS_INPUT:
 		snprintf(out, out_size, "NEEDS INPUT!");
-		return;
-	case COMP_EXPR_GIT_COMMIT:
-		snprintf(out, out_size, "COMMITTED!");
 		return;
 	case COMP_EXPR_PING:
 		snprintf(out, out_size, "PING:%s",
@@ -887,21 +882,6 @@ static void render_agent_git_ping(companion_expr_t expr, uint32_t now_ms,
 		break;
 	}
 
-	case COMP_EXPR_GIT_COMMIT: {
-		oled_fill_rounded_rect(26 + dx, 20 + dy, 28, 17, 3, 1);
-		oled_fill_rounded_rect(74 + dx, 20 + dy, 28, 17, 3, 1);
-		draw_filled_rect(54 + dx, 22 + dy, 20, 4, 1);
-		draw_filled_rect(20 + dx, 22 + dy, 6, 3, 1);
-		draw_filled_rect(102 + dx, 22 + dy, 6, 3, 1);
-		int glint_pos = (int)((now_ms / 50UL) % 24U);
-		oled_draw_line_pts(29 + glint_pos / 2 + dx, 34 + dy,
-				   35 + glint_pos / 2 + dx, 22 + dy, 0);
-		oled_draw_line_pts(77 + glint_pos / 2 + dx, 34 + dy,
-				   83 + glint_pos / 2 + dx, 22 + dy, 0);
-		draw_mouth_smile(cx, my);
-		break;
-	}
-
 	case COMP_EXPR_PING:
 	default: {
 		int swing = (((now_ms / 140UL) % 2U) == 0U) ? 1 : -1;
@@ -1240,7 +1220,6 @@ static void render_base_face(companion_expr_t expr,
 	case COMP_EXPR_AGENT_DONE:
 	case COMP_EXPR_AGENT_ERR:
 	case COMP_EXPR_NEEDS_INPUT:
-	case COMP_EXPR_GIT_COMMIT:
 	case COMP_EXPR_PING:
 		render_agent_git_ping(expr, now_ms, dx, dy, blink);
 		break;

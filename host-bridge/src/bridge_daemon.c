@@ -120,14 +120,6 @@ bool bridge_daemon_handle_line(bridge_daemon_t *daemon, const char *line,
 		bridge_serial_send_event(&daemon->serial, evt, dur, label);
 		return true;
 	}
-	if (strcmp(cmd, "git-commit") == 0) {
-		char label[64] = { 0 };
-		split_part(&cur, label, sizeof(label));
-		notify_activity(daemon, now_ms);
-		bridge_serial_send_event(&daemon->serial, "GIT_COMMIT", 4000U,
-					 label);
-		return true;
-	}
 	if (strcmp(cmd, "ping") == 0 || strcmp(cmd, "pet") == 0 ||
 	    strcmp(cmd, "coffee") == 0) {
 		char label[64] = { 0 };

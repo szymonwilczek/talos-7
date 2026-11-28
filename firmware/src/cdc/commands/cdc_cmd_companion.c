@@ -30,7 +30,6 @@ static const token_map_t EVT_MAP[] = {
 	{ "AGENT_DONE", COMP_EVT_AGENT_DONE },
 	{ "AGENT_ERR", COMP_EVT_AGENT_ERR },
 	{ "NEEDS_INPUT", COMP_EVT_NEEDS_INPUT },
-	{ "GIT_COMMIT", COMP_EVT_GIT_COMMIT },
 	{ "PING", COMP_EVT_PING },
 };
 

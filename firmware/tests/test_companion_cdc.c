@@ -69,9 +69,9 @@ void test_comp_cdc_parse_event_and_time(void)
 	companion_state_tick(&st, 2000);
 
 	TEST_ASSERT_TRUE(
-		companion_cdc_apply_event("GIT_COMMIT|0|main", &st, 2500));
-	TEST_ASSERT_EQUAL(COMP_EVT_GIT_COMMIT, st.active_event);
-	TEST_ASSERT_EQUAL_UINT32(6500U, st.event_until_ms);
+		companion_cdc_apply_event("PING|0|main", &st, 2500));
+	TEST_ASSERT_EQUAL(COMP_EVT_PING, st.active_event);
+	TEST_ASSERT_EQUAL_UINT32(5500U, st.event_until_ms);
 	TEST_ASSERT_EQUAL_STRING("main", st.event_label);
 
 	TEST_ASSERT_TRUE(

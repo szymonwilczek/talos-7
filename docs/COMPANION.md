@@ -30,12 +30,11 @@ systemctl --user enable --now talos-bridge
 ### CLI Usage
 
 ```bash
-# Send events from scripts, git hooks, or AI agent wrappers
+# Send events from scripts, or AI agent wrappers
 talos-evt agent-start "Building firmware"
 talos-evt agent-done "Build Green"
 talos-evt agent-err "Compile failed"
 talos-evt agent-input "Needs approval"
-talos-evt git-commit "feat: add parser"
 talos-evt typing
 talos-evt ping "Hello Mochi"
 talos-evt pet
@@ -176,7 +175,6 @@ newline-terminated text commands:
 | `agent-done\|<label>`         | 2      | Flash success event         |
 | `agent-err\|<label>`          | 2      | Flash error event           |
 | `agent-input\|<label>`        | 2      | Flash needs-input event     |
-| `git-commit\|<msg>`           | 2      | Flash commit event          |
 | `ping\|<text>`                | 2      | Friendly ping               |
 | `pet` / `coffee`              | 1      | Pet or coffee animation     |
 | `pause` / `resume`            | 1      | Release/reclaim serial port |

@@ -12,7 +12,7 @@ static void print_usage(const char *argv0)
 {
 	printf("Usage: %s [--socket PATH] [--quiet] <event> [arg...]\n"
 	       "Events: agent-start, agent-done, agent-err, agent-input,\n"
-	       "        git-commit, emacs-buf, typing, ping, pet, coffee,\n"
+	       "        emacs-buf, typing, ping, pet, coffee,\n"
 	       "        pause, resume, idle-30m, idle-resume,\n"
 	       "        ci-list, ci-add <owner/repo> <branches> [alias],\n"
 	       "        ci-rm <owner/repo> [branch], ci-check, ci-dismiss,\n"
@@ -24,7 +24,7 @@ static bool is_valid_event(const char *evt)
 {
 	static const char *const EVENTS[] = {
 		"agent-start", "agent-done",  "agent-err", "agent-input",
-		"git-commit",  "emacs-buf",   "typing",	   "ping",
+		"emacs-buf",   "typing",	   "ping",
 		"pet",	       "coffee",      "pause",	   "resume",
 		"idle-30m",    "idle-resume", "ci-check",  "ci-dismiss",
 		"ci-test",     "ci-reload"
