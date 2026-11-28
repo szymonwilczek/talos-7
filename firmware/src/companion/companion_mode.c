@@ -24,6 +24,8 @@ static bool s_key_pressed[3];
 static uint32_t s_key_press_ms[3];
 static bool s_key_hold_fired[3];
 static bool s_ignore_esc_release = false;
+static bool s_esc_held = false;
+static bool s_esc_chord_used = false;
 static uint8_t s_last_led_mask = 0xFF;
 static uint8_t s_last_rgb_code = 0xFF;
 
@@ -43,23 +45,34 @@ static uint8_t led_mask_n_segments(uint8_t count)
 	return (uint8_t)((1U << count) - 1U);
 }
 
-uint8_t companion_mode_compute_led_mask(const companion_state_t *state,
-					uint32_t now_ms)
+static bool is_voice_call_active(const companion_state_t *state)
 {
 	if (!state)
+		return false;
+	return (state->host_flags & COMP_FLAG_VOICE_ACTIVE) != 0 ||
+	       state->host_ctx == COMP_CTX_VESKTOP ||
+	       state->submode == COMP_SUBMODE_VOICE || state->brb_active;
+}
+
+static uint8_t compute_call_led_mask(const companion_state_t *state)
+{
+	if (!is_voice_call_active(state))
 		return 0;
-
-	companion_expr_t expr = companion_state_resolve_expr(state);
-	if (expr == COMP_EXPR_OLED_OFF || expr == COMP_EXPR_SLEEP) {
-		return 0;
+	if (state->brb_active ||
+	    (state->host_flags & COMP_FLAG_DEAFENED) != 0 ||
+	    state->local_deafened) {
+		return 0x03; // LED #1 + LED #2
 	}
-
-	// Transient volume bar shows briefly even in cinema mode
-	if (state->vol_overlay_until_ms != 0 &&
-	    (int32_t)(state->vol_overlay_until_ms - now_ms) > 0) {
-		return led_mask_n_segments(state->vol_level);
+	if ((state->host_flags & COMP_FLAG_MIC_MUTED) != 0 ||
+	    state->local_mic_muted) {
+		return 0x01; // LED #1
 	}
+	return 0;
+}
 
+static uint8_t compute_base_led_mask(const companion_state_t *state,
+				     companion_expr_t expr, uint32_t now_ms)
+{
 	// Keep cinema dark outside volume adjustments
 	if (expr == COMP_EXPR_KINO) {
 		return 0;
@@ -77,9 +90,8 @@ uint8_t companion_mode_compute_led_mask(const companion_state_t *state,
 		return state->led_alert_mask;
 	}
 
-	// Pomodoro progress bar on 7 red LEDs during work
-	if (state->submode == COMP_SUBMODE_POMODORO &&
-	    state->pomo.phase == COMP_POMO_WORK) {
+	// Pomodoro progress bar on 7 red LEDs during active work screen
+	if (expr == COMP_EXPR_POMO_WORK) {
 		uint8_t count = companion_pomo_led_count(&state->pomo);
 		uint8_t mask = led_mask_n_segments(count);
 		if (!state->pomo.running && count > 0 &&
@@ -110,18 +122,33 @@ uint8_t companion_mode_compute_led_mask(const companion_state_t *state,
 		return 0x1F;
 	}
 
-	// Unmistakable mute/deafen status LEDs for Vesktop
-	if (expr == COMP_EXPR_VESKTOP_DEAF || expr == COMP_EXPR_VESKTOP_BRB) {
-		return 0x03; // LED #1 + LED #2
-	}
-	if (expr == COMP_EXPR_VESKTOP_MUTED) {
-		return 0x01; // LED #1
-	}
 	if (expr == COMP_EXPR_GAMING) {
 		return 0x41; // Subtle outer LEDs (#1 + #7)
 	}
 
 	return 0;
+}
+
+uint8_t companion_mode_compute_led_mask(const companion_state_t *state,
+					uint32_t now_ms)
+{
+	if (!state)
+		return 0;
+
+	companion_expr_t expr = companion_state_resolve_expr(state);
+	if (expr == COMP_EXPR_OLED_OFF || expr == COMP_EXPR_SLEEP) {
+		return 0;
+	}
+
+	// Transient volume bar shows briefly even in cinema mode
+	if (state->vol_overlay_until_ms != 0 &&
+	    (int32_t)(state->vol_overlay_until_ms - now_ms) > 0) {
+		return led_mask_n_segments(state->vol_level);
+	}
+
+	uint8_t base = compute_base_led_mask(state, expr, now_ms);
+	uint8_t call_mask = compute_call_led_mask(state);
+	return (uint8_t)(base | call_mask);
 }
 
 static void update_companion_leds(uint32_t now_ms)
@@ -346,6 +373,8 @@ void companion_mode_enter(uint32_t now_ms)
 	s_exit_done_ms = 0;
 	s_last_render_ms = 0;
 	s_ignore_esc_release = false;
+	s_esc_held = false;
+	s_esc_chord_used = false;
 	s_last_led_mask = 0xFF;
 	s_last_rgb_code = 0xFF;
 	reset_action_keys();
@@ -361,6 +390,8 @@ void companion_mode_exit(void)
 {
 	s_active = false;
 	s_exiting = false;
+	s_esc_held = false;
+	s_esc_chord_used = false;
 	s_state.exit_holding = false;
 	s_state.exit_hold_pct = 0;
 	reset_action_keys();
@@ -389,31 +420,63 @@ void companion_mode_handle_button_event(uint8_t button_idx, bool pressed,
 		return;
 	}
 
-	if (pressed && companion_state_is_sleeping(&s_state)) {
-		// First click wakes Companion without triggering any submode action
-		companion_state_wake(&s_state, now_ms);
-		reset_action_keys();
-		if (button_idx == COMP_BTN_ESC_IDX) {
-			s_ignore_esc_release = true;
-		}
-		return;
-	}
-
 	if (button_idx == COMP_BTN_ESC_IDX) {
 		if (pressed) {
+			if (companion_state_is_sleeping(&s_state)) {
+				companion_state_wake(&s_state, now_ms);
+				reset_action_keys();
+				s_ignore_esc_release = true;
+				return;
+			}
+			s_esc_held = true;
+			s_esc_chord_used = false;
 			s_state.exit_holding = true;
 			s_state.exit_hold_start_ms = now_ms;
 			s_state.exit_hold_pct = 0;
 		} else {
+			s_esc_held = false;
 			s_state.exit_holding = false;
 			s_state.exit_hold_pct = 0;
-			if (s_ignore_esc_release) {
+			if (s_ignore_esc_release || s_esc_chord_used) {
 				s_ignore_esc_release = false;
+				s_esc_chord_used = false;
 			} else {
 				reset_action_keys();
 				companion_state_cycle_submode(&s_state, now_ms);
 			}
 		}
+		return;
+	}
+
+	if (pressed && companion_state_is_sleeping(&s_state)) {
+		// First click wakes Companion; during active call allow immediate mute/deafen/BRB
+		companion_state_wake(&s_state, now_ms);
+		if (is_voice_call_active(&s_state)) {
+			if (s_state.ci_queue_count > 0U) {
+				companion_state_dismiss_ci(&s_state, now_ms);
+			} else {
+				handle_voice_button(button_idx, now_ms);
+			}
+		}
+		reset_action_keys();
+		return;
+	}
+
+	// Global chord [ESC + 4/5/6]: mute mic / deafen / BRB from ANY Companion submode
+	if (pressed && s_esc_held) {
+		s_esc_chord_used = true;
+		s_state.exit_holding = false;
+		s_state.exit_hold_pct = 0;
+		reset_action_keys();
+		handle_voice_button(button_idx, now_ms);
+		return;
+	}
+
+	// Sticky push notifications overlay ALL modes and consume an explicit dismiss press
+	if (pressed && s_state.ci_queue_count > 0U) {
+		companion_state_dismiss_ci(&s_state, now_ms);
+		companion_state_touch_activity(&s_state, now_ms);
+		reset_action_keys();
 		return;
 	}
 
@@ -441,7 +504,11 @@ void companion_mode_handle_button_event(uint8_t button_idx, bool pressed,
 
 	switch (s_state.submode) {
 	case COMP_SUBMODE_HOME:
-		handle_home_button(button_idx, now_ms);
+		if (is_voice_call_active(&s_state)) {
+			handle_voice_button(button_idx, now_ms);
+		} else {
+			handle_home_button(button_idx, now_ms);
+		}
 		break;
 	case COMP_SUBMODE_VOICE:
 		handle_voice_button(button_idx, now_ms);

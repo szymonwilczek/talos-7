@@ -145,7 +145,7 @@ void companion_state_cycle_submode(companion_state_t *state, uint32_t now_ms)
 		state->active_event = COMP_EVT_NONE;
 	}
 
-	// Short esc press cycles only interactive submodes; SLEEP stays explicit.
+	// Short esc press cycles interactive HOME/POMODORO/MEDIA; SLEEP is explicit and Vesktop Call is global.
 	switch (state->submode) {
 	case COMP_SUBMODE_HOME:
 		state->submode = COMP_SUBMODE_POMODORO;
@@ -154,8 +154,6 @@ void companion_state_cycle_submode(companion_state_t *state, uint32_t now_ms)
 		state->submode = COMP_SUBMODE_MEDIA;
 		break;
 	case COMP_SUBMODE_MEDIA:
-		state->submode = COMP_SUBMODE_VOICE;
-		break;
 	case COMP_SUBMODE_VOICE:
 	case COMP_SUBMODE_SLEEP:
 	default:
@@ -669,6 +667,10 @@ companion_expr_t companion_state_resolve_expr(const companion_state_t *state)
 		break;
 	}
 
+	// Priority 1.5: Sticky push alerts (GitHub CI Green) appear over ALL modes until dismissed
+	if (state->ci_queue_count > 0U)
+		return COMP_EXPR_CI_GREEN;
+
 	// Priority 2: explicit interactive submode
 	if (state->submode == COMP_SUBMODE_POMODORO) {
 		return (state->pomo.phase == COMP_POMO_WORK) ?
@@ -683,41 +685,33 @@ companion_expr_t companion_state_resolve_expr(const companion_state_t *state)
 							    COMP_EXPR_SPOTIFY;
 	}
 
-	// Highest push priority in HOME: unacknowledged sticky GitHub CI green
-	if (state->ci_queue_count > 0U)
-		return COMP_EXPR_CI_GREEN;
+	// Priority 3: live desktop context in HOME (Vesktop active call > Gaming > Agent > Kino > Spotify > Load > Emacs > Term)
+	if ((state->host_flags & COMP_FLAG_VOICE_ACTIVE) != 0 ||
+	    state->brb_active || state->host_ctx == COMP_CTX_VESKTOP) {
+		return resolve_voice_expr(state);
+	}
 
-	// Priority 3: live desktop context in HOME (overheat/load tops all)
-	if (state->host_ctx == COMP_CTX_LOAD) {
+	switch (state->host_ctx) {
+	case COMP_CTX_GAMING:
+		return COMP_EXPR_GAMING;
+	case COMP_CTX_AGENT_THINKING:
+		return COMP_EXPR_AGENT_THINKING;
+	case COMP_CTX_KINO:
+		return COMP_EXPR_KINO;
+	case COMP_CTX_SPOTIFY:
+		return COMP_EXPR_SPOTIFY;
+	case COMP_CTX_LOAD:
 		if ((state->host_flags & COMP_FLAG_LOAD_T3) != 0)
 			return COMP_EXPR_LOAD_CRITICAL;
 		if ((state->host_flags & COMP_FLAG_LOAD_T2) != 0)
 			return COMP_EXPR_LOAD_HOT;
 		return COMP_EXPR_LOAD_WARM;
-	}
-
-	if (state->brb_active)
-		return COMP_EXPR_VESKTOP_BRB;
-
-	switch (state->host_ctx) {
-	case COMP_CTX_VESKTOP:
-		return resolve_voice_expr(state);
-	case COMP_CTX_KINO:
-		return COMP_EXPR_KINO;
-	case COMP_CTX_SPOTIFY:
-		return COMP_EXPR_SPOTIFY;
-	case COMP_CTX_AGENT_THINKING:
-		return COMP_EXPR_AGENT_THINKING;
 	case COMP_CTX_EMACS:
 		return COMP_EXPR_CODING_EMACS;
 	case COMP_CTX_TERM:
 		return COMP_EXPR_CODING_TERM;
-	case COMP_CTX_GAMING:
-		return COMP_EXPR_GAMING;
 	case COMP_CTX_IDLE:
 	default:
-		if ((state->host_flags & COMP_FLAG_VOICE_ACTIVE) != 0)
-			return resolve_voice_expr(state);
 		if ((state->host_flags & COMP_FLAG_MEDIA_ACTIVE) != 0)
 			return COMP_EXPR_SPOTIFY;
 		if (companion_state_is_late_night(state))
