@@ -57,13 +57,6 @@ static bool app_is_video_player(const char *app)
 	return app_is_in(app, PLAYERS, sizeof(PLAYERS) / sizeof(PLAYERS[0]));
 }
 
-static bool app_is_vesktop(const char *app)
-{
-	static const char *const VOICE_APPS[] = { "vesktop", "discord" };
-	return app_is_in(app, VOICE_APPS,
-			 sizeof(VOICE_APPS) / sizeof(VOICE_APPS[0]));
-}
-
 static bool app_is_emacs(const char *app)
 {
 	return contains_ci(app, "emacs");
@@ -236,10 +229,8 @@ void bridge_resolve_state(const host_snapshot_t *snap, int hour,
 	}
 
 	bool gaming = is_gaming_context(snap);
-	bool vesktop = snap->vesktop_voice_active ||
-		       app_is_vesktop(snap->focused_app);
 
-	if (gaming && vesktop) {
+	if (snap->vesktop_voice_active) {
 		fill_vesktop_fields(snap, out, top, sizeof(top), sub,
 				    sizeof(sub));
 	} else if (gaming) {
@@ -250,6 +241,21 @@ void bridge_resolve_state(const host_snapshot_t *snap, int hour,
 		bridge_sanitize_field(gm[0] != '\0' ? gm : "Gaming", top,
 				      sizeof(top), BRIDGE_TEXT_MAX);
 		snprintf(sub, sizeof(sub), "Fullscreen");
+	} else if (snap->agent_thinking) {
+		out->ctx = BRIDGE_CTX_AGENT_THINKING;
+		const char *task =
+			snap->agent_task[0] != '\0' ? snap->agent_task : "AI";
+		bridge_sanitize_field(task, top, sizeof(top), BRIDGE_TEXT_MAX);
+		snprintf(sub, sizeof(sub), "Thinking...");
+	} else if (app_is_video_player(snap->focused_app) ||
+		   snap->firefox_mpris_playing) {
+		out->ctx = BRIDGE_CTX_KINO;
+		pick_kino_title(snap, top, sizeof(top));
+		snprintf(sub, sizeof(sub), "Watching");
+	} else if (snap->spotify_playing) {
+		out->ctx = BRIDGE_CTX_SPOTIFY;
+		bridge_format_spotify_title(snap, top, sizeof(top));
+		snprintf(sub, sizeof(sub), "Spotify");
 	} else if (load_tier > 0U) {
 		out->ctx = BRIDGE_CTX_LOAD;
 		if (snap->cpu_temp_c >= snap->ram_used_pct) {
@@ -266,24 +272,6 @@ void bridge_resolve_state(const host_snapshot_t *snap, int hour,
 				 "CRITICAL LOAD" :
 				 ((load_tier == 2U) ? "OVERHEAT" :
 						      "HEAVY LOAD"));
-	} else if (snap->agent_thinking) {
-		out->ctx = BRIDGE_CTX_AGENT_THINKING;
-		const char *task =
-			snap->agent_task[0] != '\0' ? snap->agent_task : "AI";
-		bridge_sanitize_field(task, top, sizeof(top), BRIDGE_TEXT_MAX);
-		snprintf(sub, sizeof(sub), "Thinking...");
-	} else if (vesktop) {
-		fill_vesktop_fields(snap, out, top, sizeof(top), sub,
-				    sizeof(sub));
-	} else if (app_is_video_player(snap->focused_app) ||
-		   snap->firefox_mpris_playing) {
-		out->ctx = BRIDGE_CTX_KINO;
-		pick_kino_title(snap, top, sizeof(top));
-		snprintf(sub, sizeof(sub), "Watching");
-	} else if (snap->spotify_playing) {
-		out->ctx = BRIDGE_CTX_SPOTIFY;
-		bridge_format_spotify_title(snap, top, sizeof(top));
-		snprintf(sub, sizeof(sub), "Spotify");
 	} else if (app_is_emacs(snap->focused_app) ||
 		   (app_is_terminal(snap->focused_app) && snap->emacs_open)) {
 		out->ctx = BRIDGE_CTX_EMACS;

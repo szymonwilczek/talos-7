@@ -3,7 +3,7 @@
 #include "unity.h"
 #include <string.h>
 
-static void test_priority_agent_overrides_all(void)
+static void test_priority_vesktop_call_beats_agent_and_media(void)
 {
 	host_snapshot_t snap;
 	memset(&snap, 0, sizeof(snap));
@@ -18,11 +18,29 @@ static void test_priority_agent_overrides_all(void)
 	bridge_resolved_state_t out;
 	bridge_resolve_state(&snap, 14, 1000ULL, &out);
 
+	TEST_ASSERT_EQUAL(BRIDGE_CTX_VESKTOP, out.ctx);
+	TEST_ASSERT_EQUAL_STRING("Vesktop", out.top_text);
+	TEST_ASSERT_EQUAL_STRING("Voice On", out.sub_text);
+	TEST_ASSERT_TRUE((out.flags & BRIDGE_FLAG_MEDIA_ACTIVE) != 0);
+	TEST_ASSERT_TRUE((out.flags & BRIDGE_FLAG_VOICE_ACTIVE) != 0);
+
+	/* Drop call -> Agent Thinking beats Kino & Spotify */
+	snap.vesktop_voice_active = false;
+	bridge_resolve_state(&snap, 14, 1500ULL, &out);
 	TEST_ASSERT_EQUAL(BRIDGE_CTX_AGENT_THINKING, out.ctx);
 	TEST_ASSERT_EQUAL_STRING("Refactor Bridge", out.top_text);
 	TEST_ASSERT_EQUAL_STRING("Thinking...", out.sub_text);
-	TEST_ASSERT_TRUE((out.flags & BRIDGE_FLAG_MEDIA_ACTIVE) != 0);
-	TEST_ASSERT_TRUE((out.flags & BRIDGE_FLAG_VOICE_ACTIVE) != 0);
+
+	/* Focused Vesktop chat without voice call does NOT fake active voice */
+	snap.agent_thinking = false;
+	snap.firefox_mpris_playing = false;
+	snap.spotify_playing = false;
+	strcpy(snap.focused_app, "vesktop");
+	strcpy(snap.focused_title, "#general - Discord");
+	bridge_resolve_state(&snap, 14, 1800ULL, &out);
+	TEST_ASSERT_EQUAL(BRIDGE_CTX_IDLE, out.ctx);
+	TEST_ASSERT_EQUAL_STRING("vesktop", out.sub_text);
+	TEST_ASSERT_TRUE((out.flags & BRIDGE_FLAG_VOICE_ACTIVE) == 0);
 }
 
 static void test_firefox_docs_not_kino_unless_video_or_mpris(void)
@@ -193,64 +211,77 @@ static void test_load_or_logic_hysteresis_and_highest_priority(void)
 	TEST_ASSERT_EQUAL_UINT8(1, bridge_update_load_tier(1, 76, 30));
 	TEST_ASSERT_EQUAL_UINT8(0, bridge_update_load_tier(1, 75, 75));
 
-	/* Highest priority overrides even Vesktop voice & agent thinking */
+	/* Load sits below Vesktop/Gaming/Agent/Kino/Spotify, and above Emacs/Term/Idle */
 	host_snapshot_t snap;
 	memset(&snap, 0, sizeof(snap));
 	snap.vesktop_voice_active = true;
 	snap.agent_thinking = true;
 	strcpy(snap.agent_task, "Build");
 	snap.spotify_playing = true;
-	snap.cpu_temp_c = 83;
+	snap.cpu_temp_c = 93;
 	snap.ram_used_pct = 54;
-	snap.load_tier = 1;
+	snap.load_tier = 3;
 
 	bridge_resolved_state_t out;
 	bridge_resolve_state(&snap, 14, 5000ULL, &out);
-	TEST_ASSERT_EQUAL(BRIDGE_CTX_LOAD, out.ctx);
-	TEST_ASSERT_EQUAL_STRING("CPU 83C 54%", out.top_text);
+	TEST_ASSERT_EQUAL(BRIDGE_CTX_VESKTOP, out.ctx);
 	TEST_ASSERT_TRUE((out.flags & BRIDGE_FLAG_VOICE_ACTIVE) != 0);
 	TEST_ASSERT_TRUE((out.flags & BRIDGE_FLAG_MEDIA_ACTIVE) != 0);
-	TEST_ASSERT_TRUE(
-		(out.flags & (BRIDGE_FLAG_LOAD_T2 | BRIDGE_FLAG_LOAD_T3)) == 0);
+	TEST_ASSERT_TRUE((out.flags & BRIDGE_FLAG_LOAD_T3) != 0);
+
+	/* Drop call -> Gaming beats Agent, Spotify, and Load */
+	snap.vesktop_voice_active = false;
+	snap.focused_fullscreen = true;
+	strcpy(snap.focused_app, "steam_app_1234");
+	strcpy(snap.focused_title, "Hades II");
+	bridge_resolve_state(&snap, 14, 5200ULL, &out);
+	TEST_ASSERT_EQUAL(BRIDGE_CTX_GAMING, out.ctx);
+	TEST_ASSERT_EQUAL_STRING("Hades II", out.top_text);
+
+	/* Drop Gaming -> Agent Thinking, then Kino, then Spotify beat Load */
+	snap.focused_fullscreen = false;
+	strcpy(snap.focused_app, "emacs");
+	strcpy(snap.emacs_buffer, "main.c");
+	bridge_resolve_state(&snap, 14, 5400ULL, &out);
+	TEST_ASSERT_EQUAL(BRIDGE_CTX_AGENT_THINKING, out.ctx);
+
+	snap.agent_thinking = false;
+	snap.firefox_mpris_playing = true;
+	bridge_resolve_state(&snap, 14, 5500ULL, &out);
+	TEST_ASSERT_EQUAL(BRIDGE_CTX_KINO, out.ctx);
+
+	snap.firefox_mpris_playing = false;
+	bridge_resolve_state(&snap, 14, 5600ULL, &out);
+	TEST_ASSERT_EQUAL(BRIDGE_CTX_SPOTIFY, out.ctx);
+
+	/* Pause Spotify -> Load now beats Emacs and Terminal */
+	snap.spotify_playing = false;
+	snap.cpu_temp_c = 83;
+	snap.load_tier = 1;
+	bridge_resolve_state(&snap, 14, 5800ULL, &out);
+	TEST_ASSERT_EQUAL(BRIDGE_CTX_LOAD, out.ctx);
+	TEST_ASSERT_EQUAL_STRING("CPU 83C 54%", out.top_text);
 
 	/* RAM-driven Tier 2 sets T2 flag and formats RAM first */
 	snap.cpu_temp_c = 66;
 	snap.ram_used_pct = 87;
 	snap.load_tier = 2;
-	bridge_resolve_state(&snap, 14, 5500ULL, &out);
+	bridge_resolve_state(&snap, 14, 5900ULL, &out);
 	TEST_ASSERT_EQUAL(BRIDGE_CTX_LOAD, out.ctx);
 	TEST_ASSERT_TRUE((out.flags & BRIDGE_FLAG_LOAD_T2) != 0);
 	TEST_ASSERT_EQUAL_STRING("RAM 87% 66C", out.top_text);
 
-	/* Once load clears, drops back to Agent/Vesktop cleanly */
+	/* Once load clears, drops cleanly to Emacs */
 	snap.load_tier = 0;
 	snap.cpu_temp_c = 70;
 	snap.ram_used_pct = 50;
-	snap.agent_thinking = false;
 	bridge_resolve_state(&snap, 14, 6000ULL, &out);
-	TEST_ASSERT_EQUAL(BRIDGE_CTX_VESKTOP, out.ctx);
-
-	/* Gaming beats LOAD even at critical temperature, while fullscreen Kino stays KINO */
-	snap.vesktop_voice_active = false;
-	snap.cpu_temp_c = 93;
-	snap.load_tier = 3;
-	snap.focused_fullscreen = true;
-	strcpy(snap.focused_app, "steam_app_1234");
-	strcpy(snap.focused_title, "Hades II");
-	bridge_resolve_state(&snap, 14, 6500ULL, &out);
-	TEST_ASSERT_EQUAL(BRIDGE_CTX_GAMING, out.ctx);
-	TEST_ASSERT_EQUAL_STRING("Hades II", out.top_text);
-
-	strcpy(snap.focused_app, "org.mozilla.firefox");
-	strcpy(snap.focused_title, "YouTube - Video");
-	snap.firefox_mpris_playing = true;
-	bridge_resolve_state(&snap, 14, 7000ULL, &out);
-	TEST_ASSERT_EQUAL(BRIDGE_CTX_LOAD, out.ctx);
+	TEST_ASSERT_EQUAL(BRIDGE_CTX_EMACS, out.ctx);
 }
 
 void run_bridge_state_tests(void)
 {
-	RUN_TEST(test_priority_agent_overrides_all);
+	RUN_TEST(test_priority_vesktop_call_beats_agent_and_media);
 	RUN_TEST(test_firefox_docs_not_kino_unless_video_or_mpris);
 	RUN_TEST(test_firefox_youtube_playing_vs_paused_kino);
 	RUN_TEST(test_strict_priority_vesktop_gaming_kino_spotify_coding);
